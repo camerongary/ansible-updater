@@ -109,6 +109,65 @@ def _is_viewer(auth):
         check_password_hash(load_viewer_auth()["password_hash"], auth.password or "")
 
 
+# Failed-login lockout. Basic auth has no built-in limit, so throttle per client
+# IP: after LOGIN_MAX_FAILURES bad logins within LOGIN_WINDOW seconds, refuse
+# that IP for LOGIN_LOCKOUT seconds without checking credentials. State is
+# in-process, which is why gunicorn runs a single (threaded) worker.
+# Note: behind Docker's userland port proxy every client arrives as the bridge
+# gateway (e.g. 172.20.0.1), so in practice the lockout is global.
+LOGIN_MAX_FAILURES = int(os.environ.get("LOGIN_MAX_FAILURES", "10"))
+LOGIN_WINDOW = int(os.environ.get("LOGIN_WINDOW", "900"))
+LOGIN_LOCKOUT = int(os.environ.get("LOGIN_LOCKOUT", "900"))
+_login_failures = {}   # ip -> [timestamps of recent failures]
+_login_locked = {}     # ip -> unlock time
+_login_lock = threading.Lock()
+
+
+def _client_ip():
+    return request.remote_addr or "?"
+
+
+def _locked_out(ip):
+    with _login_lock:
+        until = _login_locked.get(ip)
+        if until and until > time.time():
+            return int(until - time.time())
+        _login_locked.pop(ip, None)
+        return 0
+
+
+def _record_failure(ip):
+    now = time.time()
+    with _login_lock:
+        recent = [t for t in _login_failures.get(ip, []) if now - t < LOGIN_WINDOW]
+        recent.append(now)
+        _login_failures[ip] = recent
+        if len(recent) >= LOGIN_MAX_FAILURES:
+            _login_locked[ip] = now + LOGIN_LOCKOUT
+            _login_failures.pop(ip, None)
+            locked = True
+        else:
+            locked = False
+    if locked:
+        print(f"Login lockout: {ip} after {LOGIN_MAX_FAILURES} failed logins", flush=True)
+        try:
+            audit.append("login_lockout", "-", source="dashboard", result="failure",
+                         detail=f"ip={ip}")
+        except Exception:
+            pass
+
+
+def _record_success(ip):
+    with _login_lock:
+        _login_failures.pop(ip, None)
+
+
+def _too_many():
+    resp = jsonify({"ok": False, "description": "Too many failed logins. Try again later."})
+    resp.headers["Retry-After"] = str(LOGIN_LOCKOUT)
+    return resp, 429
+
+
 def _challenge():
     resp = jsonify({"ok": False, "description": "Authentication required."})
     resp.headers["WWW-Authenticate"] = 'Basic realm="Update dashboard"'
@@ -121,9 +180,16 @@ def require_view_auth():
     for container healthchecks."""
     if request.path == "/health":
         return None
+    ip = _client_ip()
+    if _locked_out(ip):
+        return _too_many()
     auth = request.authorization
     if _is_admin(auth) or _is_viewer(auth):
+        _record_success(ip)
         return None
+    # A request with no credentials is the browser's first try, not a guess.
+    if auth is not None:
+        _record_failure(ip)
     return _challenge()
 
 
@@ -1496,11 +1562,10 @@ pollScan();
 </html>"""
 
 
-def _run_http_redirect(http_port, https_port):
-    """Tiny HTTP listener that permanently redirects everything to HTTPS, so old
+def make_redirect_app(https_port=HTTPS_PORT):
+    """Tiny app that permanently redirects everything to HTTPS, so old
     bookmarks and the Slack 'View Full Report' link keep working."""
     from flask import Flask as _Flask, redirect as _redirect
-    from werkzeug.serving import run_simple
 
     methods = ["GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS"]
     rd = _Flask(__name__ + "_redirect")
@@ -1513,8 +1578,19 @@ def _run_http_redirect(http_port, https_port):
         # 308 preserves the method, so API POSTs to the HTTP port still work.
         return _redirect(f"https://{host}:{https_port}/{path}{qs}", code=308)
 
+    return rd
+
+
+# Served by gunicorn on HTTP_PORT (see start.sh).
+redirect_app = make_redirect_app()
+
+
+def _run_http_redirect(http_port, https_port):
+    """Dev fallback for `python3 web_server.py`; production uses gunicorn."""
+    from werkzeug.serving import run_simple
+
     try:
-        run_simple("0.0.0.0", http_port, rd, threaded=True)
+        run_simple("0.0.0.0", http_port, make_redirect_app(https_port), threaded=True)
     except Exception as e:
         print(f"HTTP redirect listener failed: {e}")
 

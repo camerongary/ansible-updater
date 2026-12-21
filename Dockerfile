@@ -19,6 +19,7 @@ RUN apt-get update && apt-get install -y \
 RUN pip3 install --no-cache-dir \
     "ansible-core>=2.14,<2.15" \
     flask \
+    gunicorn \
     requests \
     jinja2
 

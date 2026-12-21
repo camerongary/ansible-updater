@@ -78,9 +78,21 @@ if [ "${ENABLE_HTTPS:-true}" = "true" ] && [ ! -f "$TLS_CERT" ]; then
     fi
 fi
 
-# Start web dashboard in the background
-python3 /scripts/web_server.py &
-WEB_PID=$!
+# Start web dashboard in the background, under gunicorn (production server).
+# One worker with threads: the failed-login lockout keeps its state in-process.
+GUNICORN="gunicorn --chdir /scripts --workers 1 --threads 8 --timeout 120 \
+    --access-logfile - --error-logfile - --no-control-socket"
+if [ "${ENABLE_HTTPS:-true}" != "false" ] && [ -f "$TLS_CERT" ] && [ -f "$TLS_KEY" ]; then
+    $GUNICORN --bind "0.0.0.0:${HTTPS_PORT:-8443}" \
+        --certfile "$TLS_CERT" --keyfile "$TLS_KEY" web_server:app &
+    WEB_PID=$!
+    gunicorn --chdir /scripts --workers 1 --threads 2 --error-logfile - --no-control-socket \
+        --bind "0.0.0.0:${HTTP_PORT:-8080}" web_server:redirect_app &
+else
+    echo "[$(date)] HTTPS disabled or cert missing - serving plain HTTP" | tee -a "$LOG_FILE"
+    $GUNICORN --bind "0.0.0.0:${HTTP_PORT:-8080}" web_server:app &
+    WEB_PID=$!
+fi
 echo "[$(date)] Web dashboard started (pid $WEB_PID)" | tee -a "$LOG_FILE"
 
 # Log to stderr so stdout can carry data returned by functions
