@@ -538,8 +538,8 @@ def index():
                 <td><span class="number-badge">{host.get('security_updates',0)}</span></td>
                 <td><span class="status-badge {'status-danger' if reboot else 'status-success'}">{'Yes' if reboot else 'No'}</span></td>
                 <td><span class="status-badge {cls}">{label}</span> {relup_badge}{auto_badge}</td>
-                <td class="stale-cell">{stale_cell}</td>
                 <td class="disk-cell">{disk_cell}</td>
+                <td class="stale-cell">{stale_cell}</td>
             </tr>{detail}"""
 
     if not results:
@@ -1076,8 +1076,8 @@ td {{ padding:14px 30px; border-bottom:1px solid #e9ecef; color:#555; }}
         <th class="sortable" onclick="sortBy('security','num')">Security<span class="sort-ind" data-k="security"></span></th>
         <th class="sortable" onclick="sortBy('reboot','num')">Reboot<span class="sort-ind" data-k="reboot"></span></th>
         <th class="sortable" onclick="sortBy('status','text')">Status<span class="sort-ind" data-k="status"></span></th>
-        <th class="sortable" onclick="sortBy('stale','num')">Stale<span class="sort-ind" data-k="stale"></span></th>
         <th class="sortable" onclick="sortBy('disk','num')">Disk free<span class="sort-ind" data-k="disk"></span></th>
+        <th class="sortable" onclick="sortBy('stale','num')">Stale<span class="sort-ind" data-k="stale"></span></th>
       </tr></thead>
       <tbody>{rows}</tbody>
     </table>
