@@ -416,7 +416,7 @@ def index():
                     "#   su -    (then: apt-get install -y sudo || dnf install -y sudo ; exit)")
             detail = f"""
             <tr class="detail-row" id="detail-{hostname}" style="display:none;">
-                <td colspan="9">
+                <td colspan="10">
                     <p style="margin-bottom:8px;color:#c62828;"><strong>Action required:</strong> {reason}.</p>
                     <p style="margin-bottom:10px;color:#666;font-size:13px;">Run on this host's console (or <code>su -</code> from an SSH session). It will be onboarded automatically on the next scan:</p>
                     <button class="copy-cmds-btn" onclick="copyCmds(this,'cmds-{hostname}')">{COPY_ICON} Copy commands</button>
@@ -430,7 +430,7 @@ def index():
             reason = host.get("setup_reason") or "dnf could not query updates"
             detail = f"""
             <tr class="detail-row" id="detail-{hostname}" style="display:none;">
-                <td colspan="9">
+                <td colspan="10">
                     <p style="margin-bottom:8px;color:#c62828;"><strong>Update check failed</strong> — this host is not confirmed up to date.</p>
                     <p style="margin-bottom:10px;color:#666;font-size:13px;">Reason: <code>{reason}</code></p>
                     <p style="margin-bottom:12px;color:#666;font-size:13px;">A common cause is no enabled repositories (e.g. a RHEL host that isn't registered). Fix it on the host, then rescan.</p>
@@ -500,7 +500,7 @@ def index():
                          if is_brew else "")
             detail = f"""
             <tr class="detail-row" id="detail-{hostname}" style="display:none;">
-                <td colspan="9">
+                <td colspan="10">
                     {relup_note}
                     {brew_note}
                     <div class="pkg-toolbar">
@@ -513,11 +513,23 @@ def index():
                 </td>
             </tr>"""
 
+        # Free disk on / (from the check's df). Red when nearly full.
+        disk_total_kb = host.get("disk_total_kb") or 0
+        disk_avail_kb = host.get("disk_avail_kb") or 0
+        disk_pct = host.get("disk_used_pct") or 0
+        if disk_total_kb:
+            free_gb = disk_avail_kb / 1048576
+            dcls = "disk-crit" if disk_pct >= 90 else ("disk-warn" if disk_pct >= 80 else "disk-ok")
+            free_txt = f"{free_gb:.1f} GB" if free_gb >= 1 else f"{disk_avail_kb/1024:.0f} MB"
+            disk_cell = f'<span class="disk-free {dcls}">{free_txt}</span> <span class="disk-pct">{disk_pct}% used</span>'
+        else:
+            disk_cell = '<span class="stale-ok">&mdash;</span>'
         rows += f"""
             <tr class="host-row{' stale' if is_stale else ''}" onclick="toggle('{hostname}')" data-host="{hostname}"
                 data-name="{display}" data-os="{os_name}" data-ip="{ip}"
                 data-updates="{host.get('updates_available',0)}" data-security="{host.get('security_updates',0)}"
-                data-reboot="{1 if reboot else 0}" data-status="{label}" data-stale="{1 if is_stale else 0}">
+                data-reboot="{1 if reboot else 0}" data-status="{label}" data-stale="{1 if is_stale else 0}"
+                data-disk="{disk_avail_kb}">
                 <td class="check-cell" onclick="event.stopPropagation()"><input type="checkbox" class="host-check" value="{hostname}" onclick="onCheck(event)"></td>
                 <td><strong>{display}</strong></td>
                 <td>{os_name} {brew_badge}</td>
@@ -527,10 +539,11 @@ def index():
                 <td><span class="status-badge {'status-danger' if reboot else 'status-success'}">{'Yes' if reboot else 'No'}</span></td>
                 <td><span class="status-badge {cls}">{label}</span> {relup_badge}{auto_badge}</td>
                 <td class="stale-cell">{stale_cell}</td>
+                <td class="disk-cell">{disk_cell}</td>
             </tr>{detail}"""
 
     if not results:
-        rows = '<tr><td colspan="9" class="empty">No hosts have been scanned yet</td></tr>'
+        rows = '<tr><td colspan="10" class="empty">No hosts have been scanned yet</td></tr>'
 
     mode_banner = (
         "Approval required — nothing is installed until you approve."
@@ -959,6 +972,12 @@ td {{ padding:14px 30px; border-bottom:1px solid #e9ecef; color:#555; }}
 .status-autoreboot {{ background:#fff8e1; color:#b8860b; }}
 .status-relup {{ background:#fde7d3; color:#a15c00; }}
 .status-brew {{ background:#f6ddc0; color:#8a4b00; }}
+.disk-cell {{ white-space:nowrap; font-size:12px; }}
+.disk-free {{ font-weight:600; }}
+.disk-ok {{ color:#1a9d6e; }}
+.disk-warn {{ color:#a15c00; }}
+.disk-crit {{ color:#c62828; }}
+.disk-pct {{ color:#999; }}
 .status-muted {{ background:#eceff1; color:#607d8b; }}
 .number-badge {{ background:#f0f0f0; padding:4px 8px; border-radius:4px; font-weight:600; color:#333; }}
 .ip-cell {{ font-variant-numeric:tabular-nums; }}
@@ -1056,6 +1075,7 @@ td {{ padding:14px 30px; border-bottom:1px solid #e9ecef; color:#555; }}
         <th class="sortable" onclick="sortBy('reboot','num')">Reboot<span class="sort-ind" data-k="reboot"></span></th>
         <th class="sortable" onclick="sortBy('status','text')">Status<span class="sort-ind" data-k="status"></span></th>
         <th class="sortable" onclick="sortBy('stale','num')">Stale<span class="sort-ind" data-k="stale"></span></th>
+        <th class="sortable" onclick="sortBy('disk','num')">Disk free<span class="sort-ind" data-k="disk"></span></th>
       </tr></thead>
       <tbody>{rows}</tbody>
     </table>

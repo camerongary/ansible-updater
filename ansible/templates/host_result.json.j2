@@ -45,6 +45,10 @@
   "pkg_manager": {{ ansible_pkg_mgr | to_json }},
   "os_name": {{ (('macOS' if ansible_distribution == 'MacOSX' else ansible_distribution) ~ ' ' ~ ansible_distribution_version) | to_json }},
   "kernel": {{ ansible_kernel | to_json }},
+{%- set _d = (disk_df.stdout | default('')).split() %}
+  "disk_total_kb": {{ (_d[0] | int) if (_d | length) >= 3 else 0 }},
+  "disk_avail_kb": {{ (_d[1] | int) if (_d | length) >= 3 else 0 }},
+  "disk_used_pct": {{ (_d[2] | replace('%','') | int) if (_d | length) >= 3 else 0 }},
   "timestamp": {{ ansible_date_time.iso8601 | to_json }},
   "updates_available": {{ ns.pkgs | length }},
   "security_updates": {{ security_count }},

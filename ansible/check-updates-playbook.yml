@@ -233,6 +233,14 @@
         pkg_reboot_required: "{{ 'reboot_required' in (redhat_reboot_check.stdout | default('')) }}"
       when: ansible_pkg_mgr in ["yum", "dnf"]
 
+    - name: Disk - free space on / (total_kb avail_kb use%)
+      # Works on every OS (apt/dnf/yum/brew/macOS); no root needed.
+      shell: df -Pk / 2>/dev/null | awk 'NR==2 {print $2, $4, $5}'
+      register: disk_df
+      changed_when: false
+      failed_when: false
+      become: false
+
   post_tasks:
     - name: Write per-host result JSON
       template:
