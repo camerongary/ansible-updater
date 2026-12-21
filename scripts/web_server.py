@@ -978,6 +978,7 @@ td {{ padding:14px 30px; border-bottom:1px solid #e9ecef; color:#555; }}
 .disk-warn {{ color:#a15c00; }}
 .disk-crit {{ color:#c62828; }}
 .disk-pct {{ color:#999; }}
+.hosts-scroll {{ overflow-x:auto; overflow-y:visible; -webkit-overflow-scrolling:touch; }}
 .status-muted {{ background:#eceff1; color:#607d8b; }}
 .number-badge {{ background:#f0f0f0; padding:4px 8px; border-radius:4px; font-weight:600; color:#333; }}
 .ip-cell {{ font-variant-numeric:tabular-nums; }}
@@ -1064,6 +1065,7 @@ td {{ padding:14px 30px; border-bottom:1px solid #e9ecef; color:#555; }}
         <button id="bulkRemoveBtn" class="btn btn-remove" onclick="removeSelected()" disabled>Remove selected</button>
       </div>
     </div>
+    <div class="hosts-scroll">
     <table>
       <thead><tr>
         <th class="check-cell"><input type="checkbox" id="checkAll" onclick="toggleAll(this)" title="Select all"></th>
@@ -1079,6 +1081,7 @@ td {{ padding:14px 30px; border-bottom:1px solid #e9ecef; color:#555; }}
       </tr></thead>
       <tbody>{rows}</tbody>
     </table>
+    </div>
   </div>
   <div class="panel">
     <div class="panel-header"><h2>Recent Activity</h2></div>
