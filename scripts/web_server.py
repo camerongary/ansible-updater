@@ -919,7 +919,7 @@ PAGE = """<!DOCTYPE html>
 * {{ margin:0; padding:0; box-sizing:border-box; }}
 body {{ font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
        background:linear-gradient(135deg,#667eea 0%,#764ba2 100%); min-height:100vh; padding:20px; }}
-.container {{ max-width:1200px; margin:0 auto; }}
+.container {{ max-width:min(1700px, 96vw); margin:0 auto; }}
 .banner {{ background:rgba(255,255,255,0.15); color:#fff; padding:12px; border-radius:8px;
           margin-bottom:20px; text-align:center; font-size:13px; }}
 .preset-warning {{ background:#fff3cd; color:#7a5c00; border:1px solid #ffe08a; padding:10px 12px;
@@ -948,9 +948,10 @@ header p {{ color:#666; font-size:14px; }}
 .stale-ok {{ color:#c8ccd0; }}
 table {{ width:100%; border-collapse:collapse; }}
 thead {{ background:#f8f9fa; }}
-th {{ padding:14px 30px; text-align:left; font-weight:600; color:#666; font-size:12px;
+th {{ padding:14px 14px; text-align:left; font-weight:600; color:#666; font-size:12px;
      text-transform:uppercase; letter-spacing:.5px; border-bottom:2px solid #e9ecef; }}
-td {{ padding:14px 30px; border-bottom:1px solid #e9ecef; color:#555; }}
+th:first-child, td:first-child {{ padding-left:24px; }}
+td {{ padding:14px 14px; border-bottom:1px solid #e9ecef; color:#555; }}
 .host-row {{ cursor:pointer; }}
 .host-row:hover {{ background:#f8f9fa; }}
 .host-row.stale td {{ color:#9aa0a6; }}
