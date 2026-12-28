@@ -653,6 +653,47 @@ def api_approve(host):
     return jsonify({"ok": True, "queued": requested})
 
 
+@app.route("/api/apply", methods=["POST"])
+def api_apply_bulk():
+    """Bulk apply: queue ALL available updates on each selected host."""
+    denied = require_auth()
+    if denied:
+        return denied
+    body = request.get_json(silent=True) or {}
+    raw = body.get("hosts", [])
+    tokens = raw if isinstance(raw, list) else re.split(r"[\s,]+", str(raw))
+    seen, hosts = set(), []
+    for t in tokens:
+        t = (t or "").strip()
+        if t and SAFE_HOST_RE.match(t) and t not in seen:
+            seen.add(t)
+            hosts.append(t)
+    if not hosts:
+        abort(400, description="No valid hosts")
+    queued, skipped = [], []
+    for h in hosts:
+        data = load_host(h)
+        pkgs = [p.get("name") for p in data.get("available_packages", []) if p.get("name")] if data else []
+        if not pkgs:
+            skipped.append(h)
+            continue
+        with open(workorder_path(h), "w") as f:
+            json.dump({
+                "hostname": h,
+                "action": "apply",
+                "packages": pkgs,
+                "requested_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+                "status": "pending",
+                "source": "dashboard",
+            }, f, indent=2)
+        data["status"] = "applying"
+        save_host(h, data)
+        audit.append("approve", h, packages=pkgs, source="dashboard", result="requested",
+                     detail=f"bulk apply: {len(pkgs)} package(s) queued")
+        queued.append(h)
+    return jsonify({"ok": True, "queued": queued, "skipped": skipped, "count": len(queued)})
+
+
 @app.route("/api/reject/<host>", methods=["POST"])
 def api_reject(host):
     denied = require_auth()
@@ -1063,6 +1104,7 @@ td {{ padding:14px 14px; border-bottom:1px solid #e9ecef; color:#555; }}
       <div class="bulk-bar">
         <button class="btn btn-rescan" onclick="selectStale()">Select stale</button>
         <button class="btn" style="background:#9aa0a6;" onclick="clearSel()">Clear</button>
+        <button id="bulkApplyBtn" class="btn btn-approve" onclick="applySelected()" disabled>Apply updates</button>
         <button id="bulkRemoveBtn" class="btn btn-remove" onclick="removeSelected()" disabled>Remove selected</button>
       </div>
     </div>
@@ -1387,6 +1429,8 @@ function updateBulkBar() {{
   var n = selectedHosts().length;
   var btn = document.getElementById('bulkRemoveBtn');
   if (btn) {{ btn.disabled = n === 0; btn.textContent = n ? ('Remove selected (' + n + ')') : 'Remove selected'; }}
+  var ab = document.getElementById('bulkApplyBtn');
+  if (ab) {{ ab.disabled = n === 0; ab.textContent = n ? ('Apply updates (' + n + ')') : 'Apply updates'; }}
   var all = document.querySelectorAll('.host-check');
   var ca = document.getElementById('checkAll');
   if (ca) ca.checked = (all.length > 0 && n === all.length);
@@ -1414,6 +1458,20 @@ function removeSelected() {{
                '\\n\\nHosts that still exist and are reachable will reappear on the next scan.')) return;
   post('/api/remove', {{hosts: hosts}}).then(function(res){{
     if (!res.ok) {{ alert('Error: ' + (res.body.description || JSON.stringify(res.body))); return; }}
+    location.reload();
+  }});
+}}
+function applySelected() {{
+  var hosts = selectedHosts();
+  if (!hosts.length) return;
+  if (!confirm('Apply ALL available updates on ' + hosts.length + ' host(s)?\\n\\n' + hosts.join(', ') +
+               '\\n\\nHosts are patched one at a time; this can take a while.')) return;
+  post('/api/apply', {{hosts: hosts}}).then(function(res){{
+    if (!res.ok) {{ alert('Error: ' + (res.body.description || JSON.stringify(res.body))); return; }}
+    var b = res.body || {{}};
+    var msg = 'Queued ' + (b.queued || []).length + ' host(s) for apply.';
+    if (b.skipped && b.skipped.length) msg += '\\nSkipped (no updates / unknown): ' + b.skipped.join(', ');
+    alert(msg);
     location.reload();
   }});
 }}
